@@ -1,8 +1,7 @@
 # Kiroku - Local development
 
-How to build, test and run Kiroku locally. **There is no `CMakeLists.txt` yet** (documentation
-baseline only): the commands below are the plan and start working with M0. See
-[architecture.md](architecture.md) for the planned layout.
+How to build, test and run Kiroku locally. The commands below work with v0.1.0 (M0). See
+[architecture.md](architecture.md) for the layout (files marked planned arrive with later milestones).
 
 ## Quick start (this repo only)
 
@@ -49,9 +48,27 @@ Warnings as errors (what [CONTRIBUTING.md](../CONTRIBUTING.md) requires before a
 podman run --rm -v "${PWD}:/work/Kiroku" -w /work/Kiroku kiroku-dev bash -c "cmake -S . -B build-linux -G Ninja -DKIROKU_WARNINGS_AS_ERRORS=ON && cmake --build build-linux && ctest --test-dir build-linux --output-on-failure"
 ```
 
-Planned CMake options: `KIROKU_WARNINGS_AS_ERRORS` (default OFF), `KIROKU_BUILD_TESTS` and
-`KIROKU_BUILD_EXAMPLES` (default ON only when Kiroku is the top-level project), `KIROKU_WITH_IRODORI`
-(default OFF).
+CMake options:
+
+| Option | Default | Meaning |
+|--------|---------|---------|
+| `KIROKU_WARNINGS_AS_ERRORS` | OFF | `-Werror` / `/WX` for the library, tests and examples |
+| `KIROKU_BUILD_TESTS` | ON when top-level | unit and integration tests |
+| `KIROKU_BUILD_EXAMPLES` | ON when top-level | `examples/stderr_demo.c` (also run as an integration test) |
+| `KIROKU_BUILD_FUZZ` | OFF | the opt-in fuzz harness, see [Fuzzing](#fuzzing) |
+| `KIROKU_STACK_BUF_SIZE` | 1024 | per-call stack buffer in bytes, 64 .. 16384 (cache variable) |
+| `KIROKU_WITH_IRODORI` | OFF | reserved for the optional styled formatter (M2); ON stops configuration with an error until it exists |
+
+Using Kiroku from another CMake project, pinned to an exact tag:
+
+```cmake
+include(FetchContent)
+FetchContent_Declare(kiroku
+  GIT_REPOSITORY https://github.com/Skpow1234/Kiroku.git
+  GIT_TAG        v0.1.0)
+FetchContent_MakeAvailable(kiroku)
+target_link_libraries(app PRIVATE Kiroku::kiroku)
+```
 
 ---
 
@@ -139,14 +156,58 @@ Works alone (clone this repo, run cmake, `ctest -L unit` passes):
   pinned tag, and its unit tests run against the real Irodori (it is pure: no I/O, no runtime, so there
   is nothing to fake). This needs network access or `-DFETCHCONTENT_SOURCE_DIR_IRODORI=...` once.
 
-CTest labels (planned):
+CTest labels:
 
 | Label | Tests | Needs |
 |-------|-------|-------|
-| `unit` | Deterministic tests: levels and level-check macros (arguments not evaluated when disabled), text / logfmt / JSON golden lines with a fixed clock, every field type, child loggers, escaping, truncation, ring buffer, redaction, size-cap and soak tests; styled formatter tests (only with `KIROKU_WITH_IRODORI=ON`) | no terminal, no network (the option ON needs Irodori fetched once) |
-| `integration` | Real file and fd sinks (write, reopen, read back, permissions on POSIX), multi-threaded logging with a lock (M3), the example programs, the styled formatter against real Irodori output at each color level | real files, real threads; no real terminal needed, so they also run in Podman |
+| `unit` | Deterministic tests (M0, 11 executables): `level_filter`, `level_floor` (compile-time floor), `clock_time`, `format_text`, `fields_typed`, `escaping`, `truncation`, `hostile_input`, `sink_file_callback` (the `FILE*` tests use an anonymous `tmpfile()`), `logger_init` (buffers, lock hooks, custom formatter), `version_api`. Planned: logfmt / JSON golden lines, child loggers, ring buffer, redaction, soak, styled formatter (only with `KIROKU_WITH_IRODORI=ON`) | no terminal, no network, no named files, no real time (the option ON needs Irodori fetched once) |
+| `integration` | M0: `file_sink_real` (named file: write, flush, reopen, append, failure), `default_clock` (the real wall clock), `example_stderr_demo` (runs the example). Planned: the fd sink and POSIX permissions, multi-threaded logging with a lock (M3), the styled formatter against real Irodori output | real files, the real clock; no real terminal needed, so they also run in Podman |
+| `fuzz` | Only with `-DKIROKU_BUILD_FUZZ=ON`: `fuzz_text` replays 200000 deterministic pseudo-random inputs | nothing |
 
-Fuzz harnesses for the formatters (M3) are opt-in build targets, not part of the default CTest run.
+`ctest -L unit` is what CI runs on Windows; Linux CI runs everything.
+
+### Fuzzing
+
+The opt-in harness `tests/fuzz_text.c` feeds random bytes (messages, keys, every field type, random buffer
+sizes) to the text formatter through an exact-size heap buffer and aborts on any record invariant violation
+(more than one line, a control byte or ESC, invalid UTF-8, a record longer than its buffer). It is not part of
+the default build.
+
+```powershell
+# deterministic smoke run (what ctest -L fuzz does), best combined with the sanitizers below
+cmake -S . -B build-fuzz -DKIROKU_BUILD_FUZZ=ON
+cmake --build build-fuzz
+ctest --test-dir build-fuzz -L fuzz --output-on-failure
+build-fuzz/fuzz_text 1000000        # more iterations
+build-fuzz/fuzz_text corpus_file    # replay one input file
+```
+
+With a compiler that ships a coverage-guided fuzzer driver, build the same entry point for it:
+`-DCMAKE_C_FLAGS="-fsanitize=fuzzer-no-link,address,undefined -DKIROKU_FUZZ_LIBFUZZER"` and link `fuzz_text`
+with `-fsanitize=fuzzer` (the function `LLVMFuzzerTestOneInput` is then exported instead of `main`).
+
+### Verification recipe
+
+What was run for v0.1.0 (all in the Podman image, build trees in `/tmp` so the host folder stays clean):
+
+```powershell
+podman build -t kiroku-dev -f Containerfile .
+
+# Debug, warnings as errors (the CONTRIBUTING.md command)
+podman run --rm -v "${PWD}:/work/Kiroku" -w /work/Kiroku kiroku-dev bash -c "cmake -S . -B /tmp/b -G Ninja -DKIROKU_WARNINGS_AS_ERRORS=ON && cmake --build /tmp/b && ctest --test-dir /tmp/b --output-on-failure"
+
+# Release, warnings as errors
+podman run --rm -v "${PWD}:/work/Kiroku" -w /work/Kiroku kiroku-dev bash -c "cmake -S . -B /tmp/rel -G Ninja -DCMAKE_BUILD_TYPE=Release -DKIROKU_WARNINGS_AS_ERRORS=ON && cmake --build /tmp/rel && ctest --test-dir /tmp/rel --output-on-failure"
+
+# AddressSanitizer + UndefinedBehaviorSanitizer, with the fuzz smoke test
+podman run --rm -v "${PWD}:/work/Kiroku" -w /work/Kiroku kiroku-dev bash -c "cmake -S . -B /tmp/san -G Ninja -DCMAKE_BUILD_TYPE=Debug -DKIROKU_WARNINGS_AS_ERRORS=ON -DKIROKU_BUILD_FUZZ=ON -DCMAKE_C_FLAGS='-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer' -DCMAKE_EXE_LINKER_FLAGS='-fsanitize=address,undefined' && cmake --build /tmp/san && ctest --test-dir /tmp/san --output-on-failure"
+
+# The core fetches nothing: configure, build and test with no network
+podman run --rm --network none -v "${PWD}:/work/Kiroku" -w /work/Kiroku kiroku-dev bash -c "cmake -S . -B /tmp/nn -G Ninja -DKIROKU_WARNINGS_AS_ERRORS=ON && cmake --build /tmp/nn && ctest --test-dir /tmp/nn -L unit"
+```
+
+ThreadSanitizer is not part of the M0 recipe: M0 has no multi-threaded test (the `lock` / `unlock` hooks are
+checked for call order only); real thread tests, and a TSan run for them, are an M3 deliverable.
 
 Fakes (headers always come from upstream; fakes replace behavior only):
 
@@ -212,6 +273,8 @@ ctest --test-dir build-win -L unit --output-on-failure
 MSVC is also supported (see [tech-stack.md](tech-stack.md)); use the
 "Developer PowerShell for VS" and `cmake -S . -B build-msvc`.
 
-Windows notes: the core logs through `FILE*` and callbacks, which are portable. The fd sink maps to
-`_write` on Windows. Log files should be created with restrictive permissions (see
-[security.md](security.md)). The Windows backends are not verified until the first native run.
+Windows notes: the core logs through `FILE*` and callbacks, which are portable, and the default clock uses the
+standard C11 `timespec_get` (UTC), so M0 has no platform-specific code. The fd sink (M1) will map to `_write`
+on Windows. Log files should be created with restrictive permissions (see [security.md](security.md)). M0 was
+built and tested natively with MinGW gcc; MSVC is exercised by the CI `windows-msvc` job and has not been run
+on the author's machine.

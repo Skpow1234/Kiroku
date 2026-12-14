@@ -1,0 +1,32 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  linux-gcc:
+    runs-on: ubuntu-latest
+    # gcc 15, the same image as the Containerfile
+    container: docker.io/library/gcc:15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build tools
+        run: apt-get update && apt-get install -y --no-install-recommends cmake ninja-build
+      - name: Configure
+        run: cmake -S . -B build-linux -G Ninja -DCMAKE_C_COMPILER=gcc -DKIROKU_WARNINGS_AS_ERRORS=ON
+      - name: Build
+        run: cmake --build build-linux
+      - name: Test
+        run: ctest --test-dir build-linux --output-on-failure
+
+  windows-msvc:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build-msvc
+      - name: Build
+        run: cmake --build build-msvc --config Debug
+      - name: Test
+        run: ctest --test-dir build-msvc -C Debug -L unit --output-on-failure

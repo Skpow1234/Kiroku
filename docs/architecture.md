@@ -1,56 +1,70 @@
 # Kiroku - Architecture
 
-Everything below is a **design sketch**. Nothing is implemented yet; names, signatures and defaults
-may change before the first release (see [contract.md](contract.md)).
+Everything below is a **design sketch**. The M0 parts are implemented in v0.1.0 (the layout below and the
+note after the API sketch say which); names, signatures and defaults may still change before v1.0.0 (see
+[contract.md](contract.md)).
 
 ## Suggested layout
 
+Status tags: `[exists: M0]` is implemented in v0.1.0, `[planned: Mn]` arrives with that milestone.
+
 ```text
 kiroku/
-  include/kiroku/kiroku.h               [planned: M0] main public header: levels, fields, logger, sinks, formatters, macros, version macros
+  include/kiroku/kiroku.h               [exists: M0] main public header: levels, fields, logger, sinks, formatters, macros, version macros
   include/kiroku/irodori.h              [planned: M2] optional styled console formatter (only with KIROKU_WITH_IRODORI=ON)
   src/
-    kiroku_logger.c                     [planned: M0] logger objects, level check, record assembly, dispatch
-    kiroku_time.c                       [planned: M0] clock injection, RFC 3339 formatting (UTC / offset)
-    kiroku_format_text.c                [planned: M0] plain text formatter
-    kiroku_sink.c                       [planned: M0] FILE*, callback, null sinks (the fd sink is added in M1)
-    kiroku_field.c                      [planned: M1] typed field constructors, child loggers
+    kiroku_internal.h                   [exists: M0] internal: bounded record writer, escape and number helpers
+    kiroku_logger.c                     [exists: M0] logger objects, level check, record assembly, dispatch
+    kiroku_time.c                       [exists: M0] default UTC clock, RFC 3339 formatting (UTC / offset)
+    kiroku_format_text.c                [exists: M0] plain text formatter
+    kiroku_sink.c                       [exists: M0] FILE*, callback, null sinks (the fd sink is added in M1)
+    kiroku_field.c                      [exists: M0] typed field constructors (child loggers: planned M1)
+    kiroku_escape.c                     [exists: M0] bounded writer, escaping of control characters, ANSI escapes, invalid UTF-8 (used by the text formatter; logfmt / JSON reuse it in M1)
+    kiroku_number.c                     [exists: M0] integer and double formatting (locale independent)
     kiroku_format_logfmt.c              [planned: M1] logfmt formatter
     kiroku_format_json.c                [planned: M1] JSON lines formatter
-    kiroku_escape.c                     [planned: M1] escaping of control characters, ANSI escapes, invalid UTF-8
     kiroku_ring.c                       [planned: M2] in-memory ring buffer sink
     kiroku_redact.c                     [planned: M2] redaction hook
     kiroku_irodori.c                    [planned: M2] optional: target kiroku_irodori, KIROKU_WITH_IRODORI=ON
   tests/
-    test_util.h                         [planned: M0] tiny assert helper (no framework)
-    level_filter.c                      [planned: M0] unit: thresholds, disabled levels, compile-time floor
-    format_text.c                       [planned: M0] unit: plain text layout
-    clock_time.c                        [planned: M0] unit: injected clock, RFC 3339, UTC / offset
-    sink_file_callback.c                [planned: M0] unit: FILE* and callback sinks
-    fields_typed.c                      [planned: M1] unit: every field type, in every formatter
+    test_util.h                         [exists: M0] tiny assert helper, fixed clock, capture sink (no framework)
+    record_check.h                      [exists: M0] invariants every record must satisfy (shared with the fuzz harness)
+    level_filter.c                      [exists: M0] unit: thresholds, disabled levels, macros do not evaluate arguments
+    level_floor.c                       [exists: M0] unit: compile-time floor (built with KIROKU_COMPILE_LEVEL=3)
+    format_text.c                       [exists: M0] unit: plain text layout, keys, reserved and duplicate keys
+    clock_time.c                        [exists: M0] unit: injected clock, RFC 3339, UTC / offset
+    sink_file_callback.c                [exists: M0] unit: FILE*, callback and null sinks
+    fields_typed.c                      [exists: M0] unit: every field type (text formatter)
+    escaping.c                          [exists: M0] unit: newlines, control chars, ANSI, UTF-8 (text formatter)
+    truncation.c                        [exists: M0] unit: bounded records, marker, guard bytes
+    hostile_input.c                     [exists: M0] unit: huge values, many fields, random bytes, limits
+    logger_init.c                       [exists: M0] unit: init rules, caller buffer, lock hooks, custom formatter
+    version_api.c                       [exists: M0] unit: version macros, limits, constants
+    file_sink_real.c                    [exists: M0] integration: named file, flush, append, failure
+    default_clock.c                     [exists: M0] integration: the real wall clock
+    fuzz_text.c                         [exists: M0] opt-in fuzz harness for the text formatter and escape layer (-DKIROKU_BUILD_FUZZ=ON, label fuzz)
     child_logger.c                      [planned: M1] unit: preset fields, nesting, limits
     format_logfmt.c / format_json.c     [planned: M1] unit: layout and validity
-    escaping.c                          [planned: M1] unit: newlines, control chars, ANSI, UTF-8
     ring_sink.c                         [planned: M2] unit: wrap-around, oldest dropped, read-out
     redaction.c                         [planned: M2] unit: sensitive keys never reach any sink
     irodori_format.c                    [planned: M2] unit: colored output per color level, NO_COLOR (KIROKU_WITH_IRODORI=ON)
     threads.c                           [planned: M3] integration: concurrent loggers with a lock
-    fuzz_*.c                            [planned: M3] fuzz harnesses for the formatters (opt-in, not part of default CTest)
+    fuzz_*.c (other formatters)         [planned: M3] fuzz harnesses for logfmt / JSON (opt-in, not part of default CTest)
     soak.c                              [planned: M3] unit: millions of records, bounded memory
     fakes/                              [none: the core has no upstream behavior to fake, see development.md]
   examples/
-    stdout_demo.c                       [planned: M0] logs to stderr, no dependencies
+    stderr_demo.c                       [exists: M0] logs to stderr, no dependencies
     tui_ring_demo.c                     [planned: M2] logs to a ring buffer and prints it, no TUI needed
   cmake/Dependencies.cmake              [planned: M2] only fetches Irodori (IRODORI_TAG) when KIROKU_WITH_IRODORI=ON
+  .github/workflows/ci.yml              [exists: M0] Linux gcc 15 (-Werror) and Windows MSVC
   docs/                                 [exists]
-  CMakeLists.txt                        [planned: M0] not present yet
+  CMakeLists.txt                        [exists: M0]
   CHANGELOG.md                          [exists]
   CONTRIBUTING.md                       [exists]
   Containerfile                         [exists]
   .gitignore                            [exists]
   README.md                             [exists]
 ```
-
 The core (`kiroku_*.c` except `kiroku_irodori.c`) includes only the C standard library and has no Irodori
 types; only `kiroku_irodori.c` uses Irodori. See [relations.md#requires](relations.md#requires).
 
@@ -157,7 +171,16 @@ KirokuLogger *kiroku_default(void);
 void          kiroku_set_default(KirokuLogger *lg);
 ```
 
-Optional styled console formatter (`include/kiroku/irodori.h`, target `kiroku_irodori`):
+**Implemented in v0.1.0 (M0), and how it differs from the sketch:** `KirokuLevel`, the clock, `kiroku_str` /
+`_i64` / `_u64` / `_f64` / `_bool` / `_hex` / `_err`, `kiroku_sink_file` / `_callback` / `_null`,
+`kiroku_format_text`, `KirokuConfig` (without `capture_caller`), `KirokuLogger`, `kiroku_logger_init`,
+`kiroku_set_level`, `kiroku_enabled`, `kiroku_log` and the level macros. Additions: `kiroku_strn` (counted string),
+`kiroku_clock_utc`, `kiroku_time_rfc3339`, `kiroku_level_name`, `KirokuRecord`, `KIROKU_NOFIELDS`, result codes
+and limit macros; `kiroku_log` rejects `msg == NULL`. Not yet present: `kiroku_sensitive`, `kiroku_logger_child`,
+`kiroku_sink_fd`, `kiroku_sink_ring`, `kiroku_format_logfmt` / `_json`, `kiroku_default` /
+`kiroku_set_default`. The exact list is in [contract.md](contract.md#implemented-api-v010).
+
+Optional styled console formatter (`include/kiroku/irodori.h`, target `kiroku_irodori`, planned for M2):
 
 ```c
 #include <kiroku/irodori.h>           /* needs <irodori/irodori.h>; target kiroku_irodori */
@@ -178,7 +201,7 @@ environment, and it lives in the optional target, not in the core.
 
 ---
 
-## Decisions (proposed before the first code; recorded in [contract.md](contract.md#decisions-proposed-before-m0))
+## Decisions (the M0 ones are final for v0.1.0 and recorded in [contract.md](contract.md#decisions))
 
 **Buffers: no hidden heap on the hot path.** The formatter writes one record into a buffer of fixed
 size. By default that is a **stack buffer of `KIROKU_STACK_BUF_SIZE` bytes (default 1024)** inside

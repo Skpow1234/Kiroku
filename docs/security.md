@@ -1,7 +1,18 @@
 # Kiroku - Security notes
 
 A logger is a place where untrusted data (user input, network data, file names) is turned into text that
-other people and tools read later. These notes describe the planned behavior; nothing is implemented yet.
+other people and tools read later. These notes describe the behavior of the library; the status below says
+which part exists in v0.1.0.
+
+**Status (v0.1.0, M0):** implemented and covered by unit tests, for the plain text formatter: escaping of
+newlines, control bytes, ESC and ANSI sequences, NUL, invalid UTF-8 and C1 / bidi / line-separator code points in
+the message, keys and values (`tests/escaping.c`, `tests/hostile_input.c`, exhaustive over every one- and two-byte
+value); key restriction; the fixed record size with defined truncation (`tests/truncation.c`, guard bytes around
+the buffer); the field and key limits; no heap allocation on the logging path; timestamp validation; no
+printf-style API. Verified with AddressSanitizer and UndefinedBehaviorSanitizer and a fuzz smoke run
+([development.md](development.md#verification-recipe)). **Not yet:** logfmt / JSON output and the JSON validity
+guarantee (M1), redaction and the ring buffer (M2), thread-safety tests and fuzzing of the other formatters (M3).
+The remaining rows below describe the planned behavior.
 
 ## Threats and mitigations
 

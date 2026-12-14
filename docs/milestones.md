@@ -16,16 +16,19 @@ Features beyond M3 are in [roadmap.md](roadmap.md).
 **Goal:** Leveled logging to a `FILE*` or a callback, in plain text, with a clock the caller can inject, testable without a terminal.
 
 **Deliverables:**
-- [ ] Levels (`trace` .. `fatal`, `off`), per-logger threshold, level-check macros that skip argument evaluation
-- [ ] Plain text formatter with bounded record size (truncate and mark)
-- [ ] Sinks: `FILE*`, callback, null
-- [ ] Injectable clock; RFC 3339 timestamps in UTC and with an offset
-- [ ] Logger init with caller-provided or bounded stack buffer
-- [ ] Unit tests with a fixed clock and a callback sink that captures records
-- [ ] Example that logs to stderr (no dependencies)
+- [x] Levels (`trace` .. `fatal`, `off`), per-logger threshold, level-check macros that skip argument evaluation
+- [x] Plain text formatter with bounded record size (truncate and mark)
+- [x] Sinks: `FILE*`, callback, null
+- [x] Injectable clock; RFC 3339 timestamps in UTC and with an offset
+- [x] Logger init with caller-provided or bounded stack buffer
+- [x] Unit tests with a fixed clock and a callback sink that captures records
+- [x] Example that logs to stderr (no dependencies)
 
 **Verify:** `ctest -L unit` passes; with a fixed clock a record is byte-for-byte identical on every run; a disabled level does not evaluate its arguments.
+**Verified (2026-12-14):** Podman `gcc:15`, `-Werror`, Debug and Release: 11 unit executables (153 test cases) and 3 integration tests (10 cases plus the example) pass; also green with AddressSanitizer + UndefinedBehaviorSanitizer (and the opt-in fuzz smoke run), and natively on Windows with a MinGW gcc. Not run locally: MSVC (covered by the CI `windows-msvc` job). Details: [development.md](development.md#verification-recipe).
 **Requires:** none.
+
+Present since M0 but **not** ticked under M1 (those items stay open until their formatters and tests exist): typed fields and the escaping layer are implemented for the text formatter only, because the text formatter has to render and escape field values safely; there are no child loggers, no logfmt / JSON formatter, no fd sink and no caller capture yet.
 
 ### M1 — Typed fields, child loggers, logfmt, JSON, escaping (release: v0.2.0)
 **Goal:** Typed key-value fields in three formats, safe against log injection.
@@ -66,6 +69,8 @@ Features beyond M3 are in [roadmap.md](roadmap.md).
 
 **Verify:** the soak and size-cap tests (`ctest -L unit`) pass; the thread tests (`ctest -L integration`) pass repeatedly; the fuzz harnesses run clean for a fixed budget.
 **Requires:** none.
+
+Not ticked, but started early in M0: an opt-in fuzz harness for the text formatter and the escape layer (`-DKIROKU_BUILD_FUZZ=ON`, label `fuzz`), record-size caps for the buffer, key length and field count with unit tests, and sanitizer runs in the [verification recipe](development.md#verification-recipe). Thread-safety tests (a real multi-threaded run, TSan), the soak test, the harnesses for the other formatters and the preset / ring caps remain M3 work.
 
 ---
 

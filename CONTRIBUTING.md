@@ -27,8 +27,8 @@ podman run --rm -v "${PWD}:/work/Kiroku" -w /work/Kiroku kiroku-dev bash -c "cma
 - If you changed anything covered by the `integration` tier (real files and fds, threads, the real
   Irodori), run those tests too (`ctest -L integration`).
 - Docs-only changes do not need a build, but tables, links and code fences must stay valid.
-- Until `CMakeLists.txt` exists in this repo, there is nothing to build; the rule starts
-  applying with the first code.
+- Changes to the escape layer or the formatters should also run the sanitizer and fuzz recipe in
+  [docs/development.md](docs/development.md#verification-recipe).
 
 ## Rule 2 - At least 5 unit tests per feature
 
